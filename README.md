@@ -1,67 +1,60 @@
 # Kiro2Chat
 
-
 **[English](README.md)** | **[中文](docs/README_CN.md)**
 
-Bridge kiro-cli to chat platforms (Telegram, Lark/Feishu, Discord, Web) via ACP protocol.
+**Run Kiro on your own server and work with it from your phone.** Kiro2Chat connects `kiro-cli` to Telegram, Lark/Feishu, Discord and the browser. Ask it to investigate a problem, change code or run a command; when Kiro needs permission, you approve it in the chat.
+
+It talks to Kiro through the **[Agent Client Protocol (ACP)](https://kiro.dev/docs/cli/acp/), the interface Kiro officially supports** for connecting other clients. It has been built on ACP since March 2026; [Kiro Crew](https://kiro.dev/changelog/crew/0-1/), the open-source personal agent Kiro released in August 2026, drives `kiro-cli` over the same protocol.
+
+| Approve before it acts | Ask from Lark / Feishu |
+|:---:|:---:|
+| <img src="docs/screenshots/webui-chatbox.png" width="501" alt="Web chat: Kiro asks for permission to fetch a page, with Allow, Trust and Deny buttons"> | <img src="docs/screenshots/lark-chat.png" width="274" alt="Lark: Kiro answers a question with steps, links and a highlighted code block"> |
+
+## When it helps
+
+- **You are away from your desk.** Check logs, restart a service or make a small fix from your phone, and pick up a Kiro session you started on the server.
+- **You want regular checks.** Schedule a prompt, such as "has AWS patched this CVE yet?", and get the answer in your chat.
+- **You want to build on Kiro CLI.** The code is a small, working example of a custom ACP client: session handling, streaming, tool calls and permission requests, with four chat adapters.
+
+## How it works
+
+![Messages go from Telegram, Lark, Discord or the browser to kiro2chat on your server, which drives kiro-cli over the Agent Client Protocol; answers and approval requests come back to the chat](docs/architecture.png)
+
+- **Official interface only.** Kiro2Chat starts `kiro-cli acp` and exchanges JSON-RPC messages with it over stdio. Sign-in, models, tools and billing stay with Kiro CLI; Kiro2Chat never reads Kiro credentials or calls Kiro's private APIs.
+- **One session per workspace.** Chats that use the same workspace share one Kiro session, so you can start in Telegram and continue in the browser. Each prompt carries a `[platform/user]` tag.
+- **Approvals go to the chat that asked.** Allow once, trust or deny. No reply within 1 to 3 minutes, depending on the platform, counts as a denial.
+- **No public endpoint needed.** The Telegram, Lark and Discord bots all connect outwards.
 
 ## Features
 
-- 🔗 **ACP Protocol** — Communicates with kiro-cli via JSON-RPC 2.0 over stdio
-- 🌐 **Web Chat** — Browser chat UI: streaming, inline permission card, message history, click-to-zoom images
-- 📱 **Telegram Bot** — Streaming, tool call display, inline-keyboard permission approval, image I/O
-- 💬 **Lark/Feishu Bot** — Topic-based sessions, @bot trigger, image I/O, feishu/lark domain switch
-- 🎮 **Discord Bot** — @bot trigger, image I/O, 2000-char auto-split
-- 🖥 **Admin Dashboard** — NiceGUI admin panel: adapter start/stop, live session stats, tabbed Settings (ACP / Workspaces / Adapters)
-- 🗂️ **Session management** — Browse every kiro-cli session grouped by workspace, multi-select batch delete, adopt a directory as a workspace (pick which session to resume)
-- 🔁 **Cross-platform session sharing** — Same workspace shares one kiro session across TG/Lark/Discord/Web
-- 🔀 **Multi-workspace** — `per_chat` (each user picks via `/workspace`) or `fixed` (all chats share one)
-- 🔐 **Permission Approval** — Inline keyboards (TG), inline card (Web), or text y/n/t fallback
-- 🛡️ **Authorization** — Per-adapter allowlist gated by a `Require authorization` switch; new users onboard via one-time `/claim <token>`
-- 🔑 **Dashboard SSO (optional)** — Gate the web dashboard behind Cognito OIDC (Hosted UI login), with an optional email allowlist; off by default
-- ⏰ **Heartbeat tasks** — Schedule kiro prompts (interval or cron) and push the answer to any adapter; broadcast or targeted delivery
-- 🤖 **Agent & Model switching** — `/agent` and `/model` commands across all adapters
-- ⚡ **On-demand startup** — kiro-cli starts when the first message arrives, idle sessions are reaped automatically
-- 🖼️ **Image support** — Send images for visual analysis (JPEG, PNG, GIF, WebP); click thumbnails to preview full-size
-- 🧰 **Adapter enable/disable** — Flip each bot on/off from the dashboard without touching credentials
-- 🛑 **Cancel & Reset** — `/cancel` interrupts a turn, `/reset` starts a fresh session
+| Area | What you get |
+|---|---|
+| **Chat** | Streaming replies, tool-call display and image input on Telegram, Lark/Feishu, Discord and the built-in web chat |
+| **Workspaces** | Several project directories, switched with `/workspace`, or one fixed for all chats |
+| **Sessions** | Browse every `kiro-cli` session on the server by directory, delete in batches, or continue one from chat |
+| **Scheduled tasks** | Run a prompt at an interval or on a cron schedule and send the answer to any chat |
+| **Agents and models** | Switch with `/agent` and `/model` |
+| **Access control** | Allowlist per platform, bound with a one-time `/claim` token; optional Cognito sign-in for the web console |
+| **Operations** | Web admin console, systemd user service, one-click `upgrade.sh`, `kiro-cli` started on demand and stopped when idle |
 
-## Screenshots
+<details>
+<summary>More screenshots: admin console, sessions, scheduled tasks, settings, Telegram</summary>
 
-**Admin Dashboard** — adapter status, live session stats, per-adapter controls
+| Admin console | Sessions |
+|:---:|:---:|
+| <img src="docs/screenshots/webui-dashboard.png" width="380" alt="Dashboard with the status of each chat adapter"> | <img src="docs/screenshots/webui-sessions.png" width="380" alt="Sessions grouped by workspace directory"> |
+| **Scheduled tasks** | **Adapter settings** |
+| <img src="docs/screenshots/webui-settings-heartbeat.png" width="380" alt="Scheduled tasks with interval, workspace, target and prompt"> | <img src="docs/screenshots/webui-settings-adapter.png" width="380" alt="Credentials and authorization per chat adapter"> |
+| **Telegram: run a command** | **Telegram: switch models** |
+| <img src="docs/screenshots/kiro-tgbot-2.png" width="240" alt="Kiro restarts a service with a shell command and reports the result"> | <img src="docs/screenshots/kiro-tgbot-1.png" width="240" alt="The /model command lists the available models"> |
 
-<img src="docs/screenshots/webui-dashboard.png" width="780">
+</details>
 
-**Web Chat** — streaming replies,  tool call indicators, Markdown rendering, click-to-zoom images
+## Before you start
 
-<img src="docs/screenshots/webui-chatbox.png" width="380"> <img src="docs/screenshots/webui-chatbox2.png" width="380">
-
-**Settings** — tabbed config (ACP / Workspaces / Adapters / Heartbeat), per-tab save
-
-<img src="docs/screenshots/webui-settings-acp.png" width="380"> <img src="docs/screenshots/webui-settings-workspace.png" width="380"> <img src="docs/screenshots/webui-settings-adapter.png" width="380"> <img src="docs/screenshots/webui-settings-heartbeat.png" width="380">
-
-**Telegram Bot** — tool calls, inline-keyboard permission, Markdown rendering
-
-<img src="docs/screenshots/kiro-tgbot-1.png" width="380"> <img src="docs/screenshots/kiro-tgbot-2.png" width="380">
-
-## Architecture
-
-```
-    ┌───────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐
-    │  Telegram │ │  Lark/  │ │ Discord │ │   Web   │
-    │  Adapter  │ │ Feishu  │ │ Adapter │ │  Chat   │
-    └─────┬─────┘ └────┬────┘ └────┬────┘ └────┬────┘
-          └────────────┴──────┬────┴───────────┘
-                    ┌─────────┴─────────┐
-                    │      Bridge       │  session management, permission routing
-                    └─────────┬─────────┘
-                    ┌─────────┴─────────┐
-                    │     ACPClient     │  JSON-RPC 2.0 over stdio
-                    └─────────┬─────────┘
-                    ┌─────────┴─────────┐
-                    │     kiro-cli      │  acp subprocess
-                    └───────────────────┘
-```
+- **Kiro2Chat is meant for one person.** Everyone on an allowlist uses the same signed-in `kiro-cli`, with its access to your files and shell. Add only your own accounts.
+- **Turn on `Require authorization` for every bot you enable.** It is on by default for Telegram only.
+- **Scheduled tasks run unattended.** Their permission requests are approved automatically, so keep those prompts read-only.
 
 ## Quick Start
 
@@ -111,22 +104,22 @@ All configuration is managed via `~/.config/kiro2chat/config.toml`, or through t
 
 ```toml
 [telegram]
-tg_bot_token = "your-token"
-tg_enabled = true                   # disable to keep creds but not auto-start
+bot_token = "your-token"
+enabled = true                   # disable to keep creds but not auto-start
 
 [lark]
-lark_app_id = "cli_xxx"
-lark_app_secret = "xxx"
-lark_domain = "feishu"              # feishu | lark
-lark_enabled = true
+app_id = "cli_xxx"
+app_secret = "xxx"
+domain = "feishu"              # feishu | lark
+enabled = true
 
 [discord]
-discord_bot_token = "your-token"
-discord_enabled = true
+bot_token = "your-token"
+enabled = true
 
 [web]
-web_host = "127.0.0.1"
-web_port = 7860
+host = "127.0.0.1"
+port = 7860
 
 [auth]                              # optional: gate the dashboard behind Cognito OIDC
 enabled = false
@@ -210,3 +203,7 @@ src/
 ## License
 
 MIT
+
+---
+
+Author: [aleckx](https://aleckx.people.aws.dev/)

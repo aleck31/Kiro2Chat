@@ -1,67 +1,60 @@
 # Kiro2Chat
 
-
 **[English](../README.md)** | **[中文](README_CN.md)**
 
-通过 ACP 协议将 kiro-cli 桥接到各类聊天平台（Telegram、飞书、Discord、Web）。
+**让 Kiro 在你自己的服务器上运行，用手机就能指挥它。** Kiro2Chat 把 `kiro-cli` 接到飞书、Telegram、Discord 和浏览器。你可以让它查问题、改代码、跑命令；Kiro 需要授权时，你在聊天里点批准。
+
+它通过 **[Agent Client Protocol（ACP）](https://kiro.dev/docs/cli/acp/) 与 Kiro 交互，这是 Kiro 官方支持的接入方式**。Kiro2Chat 从 2026 年 3 月起就基于 ACP；Kiro 官方在 2026 年 8 月开源的个人 Agent [Kiro Crew](https://kiro.dev/changelog/crew/0-1/)，也是用 ACP 调度 `kiro-cli` 的。
+
+| 执行前先批准 | 在飞书里直接问 |
+|:---:|:---:|
+| <img src="screenshots/webui-chatbox.png" width="501" alt="Web 聊天：Kiro 请求抓取网页的权限，可选允许、信任或拒绝"> | <img src="screenshots/lark-chat.png" width="274" alt="飞书：Kiro 用步骤、链接和高亮代码块回答问题"> |
+
+## 适合什么场景
+
+- **不在电脑前**：用手机查日志、重启服务、改个小问题，也可以接着服务器上已有的 Kiro 会话继续。
+- **需要定时检查**：设好一条提示词，例如“AWS 有没有为这个 CVE 发补丁”，到点把结果发到聊天里。
+- **想基于 Kiro CLI 做自己的工具**：代码量不大，可以当作自定义 ACP 客户端的参考，包含会话管理、流式输出、工具调用、权限请求和四个聊天平台的接入。
+
+## 工作原理
+
+![消息从 Telegram、飞书、Discord 或浏览器发到服务器上的 kiro2chat，由它通过 Agent Client Protocol 驱动 kiro-cli；回答和授权请求回到聊天里](architecture.png)
+
+- **只用官方接口**：Kiro2Chat 启动 `kiro-cli acp`，通过 stdio 与它交换 JSON-RPC 消息。登录、模型、工具和计费都由 Kiro CLI 负责；Kiro2Chat 不读取 Kiro 的凭证，也不调用 Kiro 的私有 API。
+- **每个 workspace 一个会话**：使用同一 workspace 的聊天共用一个 Kiro 会话，可以在 Telegram 里开始，到浏览器里继续。每条提示词都带 `[平台/用户]` 标记。
+- **授权请求发回提问的聊天**：可以允许一次、信任或拒绝。1 到 3 分钟内没有回复（各平台不同）就按拒绝处理。
+- **不需要公网入口**：Telegram、飞书和 Discord 的 bot 都是主动向外连接。
 
 ## 功能
 
-- 🔗 **ACP 协议** — 通过 JSON-RPC 2.0 over stdio 与 kiro-cli 通信
-- 🌐 **Web Chat** — 浏览器聊天界面：流式输出、内嵌权限卡片、消息历史、图片缩略图点击放大
-- 📱 **Telegram Bot** — 流式输出、工具调用展示、内嵌键盘权限审批、图片收发
-- 💬 **飞书 Bot** — 话题 session 映射、@bot 触发、图片收发、飞书/Lark 域名切换
-- 🎮 **Discord Bot** — @bot 触发、图片收发、2000 字符自动分段
-- 🖥 **Admin Dashboard** — NiceGUI 管理面板，adapter 启停、实时 session 统计、tab 式 Settings（ACP / Workspaces / Adapters）
-- 🗂️ **会话管理** — 按 workspace 分组浏览所有 kiro-cli session，多选批量删除，将目录收编为 workspace（可选要恢复哪个 session）
-- 🔁 **跨平台会话共享** — 同一 workspace 下 TG/飞书/Discord/Web 共用一个 kiro session
-- 🔀 **多 workspace** — `per_chat`（用户用 `/workspace` 自选）或 `fixed`（所有聊天固定一个）
-- 🔐 **权限审批** — Telegram 内嵌按钮、Web 内嵌卡片，或文本 y/n/t 兜底
-- 🛡️ **访问授权** — 每个 adapter 独立白名单 + `Require authorization` 开关，新用户通过一次性 `/claim <token>` 加入
-- 🔑 **Dashboard 单点登录（可选）** — 用 Cognito OIDC（Hosted UI）为 Web 控制台加登录，可选邮箱白名单；默认关闭
-- ⏰ **心跳任务** — 按间隔或 cron 调度 kiro prompt，将回答推送到任一 adapter；支持广播或定向
-- 🤖 **Agent / 模型切换** — 所有 adapter 均支持 `/agent` 和 `/model` 命令
-- ⚡ **按需启动** — 收到消息才启动 kiro-cli，空闲 session 自动回收
-- 🖼️ **图片支持** — 发送图片进行视觉分析（JPEG、PNG、GIF、WebP），缩略图点击放大
-- 🧰 **Adapter 启用/禁用** — Dashboard 可开关每个 bot，凭证不丢失
-- 🛑 **取消 & 重置** — `/cancel` 中断当前操作，`/reset` 重置会话
+| 类别 | 内容 |
+|---|---|
+| **聊天** | Telegram、飞书、Discord 和内置 Web 聊天，都支持流式回复、工具调用展示和图片输入 |
+| **Workspace** | 可配置多个项目目录，用 `/workspace` 切换，也可以固定为一个 |
+| **会话管理** | 按目录浏览服务器上全部 `kiro-cli` 会话，批量删除，或选一个在聊天里继续 |
+| **定时任务** | 按间隔或 cron 运行提示词，把结果发到任一聊天 |
+| **Agent 和模型** | 用 `/agent`、`/model` 切换 |
+| **访问控制** | 每个平台独立白名单，用一次性 `/claim` 令牌绑定账号；Web 控制台可选 Cognito 登录 |
+| **运维** | Web 管理控制台、systemd 用户服务、`upgrade.sh` 一键升级；`kiro-cli` 按需启动，空闲时停止 |
 
-## 截图
+<details>
+<summary>更多截图：管理控制台、会话管理、定时任务、设置、Telegram</summary>
 
-**管理面板** — Adapter 状态、实时 session 统计、快捷启停
+| 管理控制台 | 会话管理 |
+|:---:|:---:|
+| <img src="screenshots/webui-dashboard.png" width="380" alt="控制台首页，显示各聊天平台的状态"> | <img src="screenshots/webui-sessions.png" width="380" alt="按 workspace 目录分组的会话列表"> |
+| **定时任务** | **聊天平台设置** |
+| <img src="screenshots/webui-settings-heartbeat.png" width="380" alt="定时任务：间隔、workspace、目标和提示词"> | <img src="screenshots/webui-settings-adapter.png" width="380" alt="各平台的凭证和白名单设置"> |
+| **Telegram：执行命令** | **Telegram：切换模型** |
+| <img src="screenshots/kiro-tgbot-2.png" width="240" alt="Kiro 用 shell 命令重启服务并汇报结果"> | <img src="screenshots/kiro-tgbot-1.png" width="240" alt="用 /model 查看可用模型"> |
 
-<img src="screenshots/webui-dashboard.png" width="780">
+</details>
 
-**聊天窗口** — 流式回复、tool call 提示、Markdown 渲染、图片点击放大
+## 使用前须知
 
-<img src="screenshots/webui-chatbox.png" width="380"> <img src="screenshots/webui-chatbox2.png" width="380">
-
-**设置页** — Tab 式配置（ACP / Workspaces / Adapters / Heartbeat），分区保存
-
-<img src="screenshots/webui-settings-acp.png" width="380"> <img src="screenshots/webui-settings-workspace.png" width="380"> <img src="screenshots/webui-settings-adapter.png" width="380"> <img src="screenshots/webui-settings-heartbeat.png" width="380">
-
-**Telegram Bot** — 工具调用、内嵌按钮权限审批、Markdown 渲染
-
-<img src="screenshots/kiro-tgbot-1.png" width="380"> <img src="screenshots/kiro-tgbot-2.png" width="380">
-
-## 架构
-
-```
-    ┌───────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐
-    │  Telegram │ │  Lark/  │ │ Discord │ │   Web   │
-    │  Adapter  │ │ Feishu  │ │ Adapter │ │  Chat   │
-    └─────┬─────┘ └────┬────┘ └────┬────┘ └────┬────┘
-          └────────────┴──────┬────┴───────────┘
-                    ┌─────────┴─────────┐
-                    │      Bridge       │  会话管理、权限路由
-                    └─────────┬─────────┘
-                    ┌─────────┴─────────┐
-                    │     ACPClient     │  JSON-RPC 2.0 over stdio
-                    └─────────┬─────────┘
-                    ┌─────────┴─────────┐
-                    │     kiro-cli      │  acp 子进程
-                    └───────────────────┘
-```
+- **Kiro2Chat 按个人使用设计**：白名单里的账号共用同一个已登录的 `kiro-cli`，也共用它对文件和 shell 的访问权限，请只加自己的账号。
+- **启用的每个 bot 都要打开 `Require authorization`**：默认只有 Telegram 是打开的。
+- **定时任务无人值守**：它的权限请求会自动批准，提示词请只做只读检查。
 
 ## 快速开始
 
@@ -110,22 +103,22 @@ kiro2chat stop                # 停止
 
 ```toml
 [telegram]
-tg_bot_token = "your-token"
-tg_enabled = true                   # 关闭后保留凭证但不 auto-start
+bot_token = "your-token"
+enabled = true                   # 关闭后保留凭证但不 auto-start
 
 [lark]
-lark_app_id = "cli_xxx"
-lark_app_secret = "xxx"
-lark_domain = "feishu"              # feishu | lark
-lark_enabled = true
+app_id = "cli_xxx"
+app_secret = "xxx"
+domain = "feishu"              # feishu | lark
+enabled = true
 
 [discord]
-discord_bot_token = "your-token"
-discord_enabled = true
+bot_token = "your-token"
+enabled = true
 
 [web]
-web_host = "127.0.0.1"
-web_port = 7860
+host = "127.0.0.1"
+port = 7860
 
 [auth]                              # 可选：用 Cognito OIDC 给 dashboard 加登录
 enabled = false
@@ -208,3 +201,7 @@ src/
 ## 许可证
 
 MIT
+
+---
+
+作者：[aleckx](https://aleckx.people.aws.dev/)

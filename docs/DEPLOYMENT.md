@@ -11,7 +11,7 @@ operation**, and **data layout**.
 1. Message [@BotFather](https://t.me/BotFather) on Telegram.
 2. `/newbot` → follow prompts → get Bot Token.
 3. Paste the token into the Telegram tab at `/settings`, or set
-   `tg_bot_token` in `config.toml`.
+   `bot_token` under `[telegram]` in `config.toml`.
 
 ### Lark / Feishu
 
@@ -29,7 +29,7 @@ operation**, and **data layout**.
 5. Subscribe to events:
    - `im.message.receive_v1` — delivery method **WebSocket** (长连接)
 6. Publish the app (发布应用).
-7. Configure `lark_app_id`, `lark_app_secret`, and `lark_domain` (`lark`
+7. Configure `app_id`, `app_secret`, and `domain` under `[lark]` (`lark`
    for international, `feishu` for China) via `/settings` or `config.toml`.
 
 ### Discord
@@ -140,7 +140,7 @@ dashboard responds. Run it on each host where kiro2chat is deployed.
   chmod 600 ~/.config/kiro2chat/config.toml
   ```
 - The web dashboard listens on `127.0.0.1` by default — local access only.
-- To expose it externally, keep `web_host = "127.0.0.1"` and put a reverse
+- To expose it externally, keep `host = "127.0.0.1"` under `[web]` and put a reverse
   proxy with TLS (nginx / Caddy / Traefik) in front, forwarding to
   `127.0.0.1:7860`. NiceGUI does not ship its own TLS terminator, and the proxy
   must forward WebSocket upgrade headers (NiceGUI relies on a WS connection).
