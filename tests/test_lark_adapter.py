@@ -1,8 +1,10 @@
 """Tests for Lark adapter."""
 
+import asyncio
+import json
 from unittest.mock import MagicMock
 
-from src.adapters.lark import LarkAdapter
+from src.adapters.lark import LarkAdapter, _markdown_card
 from src.adapters.base import dispatch_command
 
 
@@ -18,7 +20,6 @@ def _make_event(chat_id="oc_123", chat_type="p2p", text="hello", mentions=None, 
     event.event.message.message_type = "text"
     event.event.message.root_id = root_id
     event.event.message.mentions = mentions or []
-    import json
     event.event.message.content = json.dumps({"text": text})
     return event
 
@@ -86,3 +87,20 @@ def test_workspace_list():
     assert "default" in result
     assert "✓" in result
     assert "proj" in result
+
+
+def test_card_shows_headings_in_bold_but_leaves_code_alone():
+    text = "## Step **one**\n```bash\n# a comment\n```\n#hashtag"
+    content = _markdown_card(text)["elements"][0]["content"]
+    assert content == "**Step one**\n```bash\n# a comment\n```\n#hashtag"
+
+
+def test_push_sends_a_markdown_card_and_falls_back_to_text():
+    a = _make_adapter()
+    a._client = MagicMock()
+    create = a._client.im.v1.message.create
+    create.return_value.success.side_effect = [False, True]
+    asyncio.run(a.send_text("lark.direct.ou_1", "**hi**"))
+    sent = [c.args[0] for c in create.call_args_list]
+    assert [(r.receive_id_type, r.request_body.msg_type) for r in sent] == [("open_id", "interactive"), ("open_id", "text")]
+    assert json.loads(sent[1].request_body.content) == {"text": "**hi**"}

@@ -5,6 +5,7 @@ import concurrent.futures
 import json
 import logging
 import os
+import re
 import threading
 
 import lark_oapi as lark
@@ -22,6 +23,24 @@ from ..acp.client import PermissionRequest, ToolCallInfo
 logger = logging.getLogger(__name__)
 
 EDIT_INTERVAL = 15
+
+_HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
+
+
+def _receive_id_type(raw_id: str) -> str:
+    return "open_id" if raw_id.startswith("ou_") else "chat_id"
+
+
+def _markdown_card(text: str) -> dict:
+    """Wrap text in a card. Lark cards do not render headings, so show them in bold."""
+    lines, in_code = [], False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+        elif not in_code and (m := _HEADING.match(line)):
+            line = f"**{m.group(1).replace('**', '')}**"
+        lines.append(line)
+    return {"elements": [{"tag": "markdown", "content": "\n".join(lines)}]}
 
 
 class LarkAdapter(BaseAdapter):
@@ -158,7 +177,7 @@ class LarkAdapter(BaseAdapter):
             .content(json.dumps({"text": text})) \
             .build()
         req = CreateMessageRequest.builder() \
-            .receive_id_type("chat_id") \
+            .receive_id_type(_receive_id_type(chat_id)) \
             .request_body(body) \
             .build()
         resp = self._client.im.v1.message.create(req)
@@ -170,16 +189,18 @@ class LarkAdapter(BaseAdapter):
     def _send_updatable(self, chat_id: str, text: str) -> str | None:
         """Send a minimal card message (patchable via Patch API) and return message_id.
         Feishu Patch API only supports interactive (card) messages, not plain text."""
-        card = {"elements": [{"tag": "markdown", "content": text}]}
-        return self._send_card(chat_id, card)
+        return self._send_card(chat_id, _markdown_card(text))
+
+    def _send_markdown(self, chat_id: str, text: str) -> str | None:
+        """Send text so its Markdown renders; fall back to plain text if Lark rejects the card."""
+        return self._send_updatable(chat_id, text) or self._send_message(chat_id, text)
 
     def _update_message(self, message_id: str, text: str):
         """Update a card message content via Patch API."""
         if not self._client:
             return
-        card = {"elements": [{"tag": "markdown", "content": text}]}
         body = PatchMessageRequestBody.builder() \
-            .content(json.dumps(card)) \
+            .content(json.dumps(_markdown_card(text))) \
             .build()
         req = PatchMessageRequest.builder() \
             .message_id(message_id) \
@@ -390,7 +411,7 @@ class LarkAdapter(BaseAdapter):
                         tool_lines.append(f"{icon} {tc.title}")
                     self._update_message(reply_id, "\n".join(tool_lines)[:4000])
                     if result.text:
-                        self._send_message(msg.chat_id, result.text[:4000])
+                        self._send_markdown(msg.chat_id, result.text[:4000])
                 elif reply_id:
                     self._update_message(reply_id, display[:4000])
 
@@ -457,7 +478,7 @@ class LarkAdapter(BaseAdapter):
             .content(json.dumps(card)) \
             .build()
         req = CreateMessageRequest.builder() \
-            .receive_id_type("chat_id") \
+            .receive_id_type(_receive_id_type(chat_id)) \
             .request_body(body) \
             .build()
         resp = self._client.im.v1.message.create(req)
@@ -548,26 +569,9 @@ class LarkAdapter(BaseAdapter):
 
     # BaseAdapter interface — used by the scheduler to push proactively.
     async def send_text(self, chat_id: str, text: str):
-        """Scheduler gives us "lark.direct.<open_id>" for per-user pushes.
-        That raw id is an open_id, not a chat_id, so we must use the
-        open_id receive type when calling Lark."""
-        if not self._client:
-            return
+        """`chat_id` is "lark.<type>.<id>", where <id> is an open_id for per-user pushes."""
         parts = chat_id.split(".", 2)
-        raw = parts[2] if len(parts) > 2 else parts[-1]
-        receive_type = "open_id" if raw.startswith("ou_") else "chat_id"
-        body = CreateMessageRequestBody.builder() \
-            .receive_id(raw) \
-            .msg_type("text") \
-            .content(json.dumps({"text": text})) \
-            .build()
-        req = CreateMessageRequest.builder() \
-            .receive_id_type(receive_type) \
-            .request_body(body) \
-            .build()
-        resp = self._client.im.v1.message.create(req)
-        if not resp.success():
-            logger.warning("[Lark] send_text(%s) failed: %s", raw, resp.msg)
+        self._send_markdown(parts[2] if len(parts) > 2 else parts[-1], text)
 
     async def send_streaming_update(self, chat_id: str, chunk: str, accumulated: str):
         pass  # handled inline via on_stream callback in _handle_message
